@@ -30,7 +30,7 @@ type Preview struct {
 	Start   bool      `json:"start"`  // default for "start downloading"
 }
 
-// Inspect reads a .torrent file or magnet link without adding it.
+// Inspect reads a .torrent file (path or URL) or magnet link without adding it.
 func (a *App) Inspect(src string) (Preview, error) {
 	src = strings.TrimSpace(src)
 	a.mu.Lock()
@@ -47,7 +47,16 @@ func (a *App) Inspect(src string) (Preview, error) {
 			p.Name = hex.EncodeToString(ih[:])
 		}
 	} else {
-		mi, err := metainfo.Load(src)
+		var mi *metainfo.MetaInfo
+		var err error
+		if isURL(src) {
+			var data []byte
+			if data, err = a.download(src, 16<<20); err == nil {
+				mi, err = metainfo.Parse(data)
+			}
+		} else {
+			mi, err = metainfo.Load(src)
+		}
 		if err != nil {
 			return p, fmt.Errorf("%s: %w", filepath.Base(src), err)
 		}
@@ -72,8 +81,14 @@ type AddRequest struct {
 	Category    string `json:"category"`
 }
 
-// Add adds a torrent as chosen in the add dialog and returns its name.
-func (a *App) Add(req AddRequest) (string, error) {
+// AddResult names the torrent Add added.
+type AddResult struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Add adds a torrent as chosen in the add dialog.
+func (a *App) Add(req AddRequest) (AddResult, error) {
 	opts := a.addOptions()
 	if req.Dir != "" {
 		opts.Dir = req.Dir
@@ -87,18 +102,32 @@ func (a *App) Add(req AddRequest) (string, error) {
 	}
 	opts.SelectFiles = req.SelectFiles
 	opts.Category = req.Category
-	return a.addWith(req.Source, opts)
+	t, err := a.addTorrent(req.Source, opts)
+	if err != nil {
+		return AddResult{}, err
+	}
+	return AddResult{ID: t.InfoHashHex(), Name: t.Name()}, nil
 }
 
-// ConfirmFiles answers the file choice of a magnet whose metadata arrived.
-func (a *App) ConfirmFiles(id string, files []int, start bool) error {
+// ConfirmFiles answers a magnet's file choice: its folder, category and
+// files. files is nil while the file list hasn't arrived (download all).
+func (a *App) ConfirmFiles(id string, files []int, start bool, dir, category string) error {
 	t, err := a.torrent(id)
 	if err != nil {
 		return err
 	}
-	prios := make([]session.Priority, len(files))
-	for i, p := range files {
-		prios[i] = session.Priority(p)
+	if dir != "" {
+		if err := t.Move(dir); err != nil {
+			return err
+		}
+	}
+	t.SetCategory(category)
+	var prios []session.Priority
+	if files != nil {
+		prios = make([]session.Priority, len(files))
+		for i, p := range files {
+			prios[i] = session.Priority(p)
+		}
 	}
 	if err := t.ConfirmFiles(prios, start); err != nil {
 		return err

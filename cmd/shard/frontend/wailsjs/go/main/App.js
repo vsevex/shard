@@ -18,8 +18,8 @@ export function CheckRule(arg1) {
   return window['go']['main']['App']['CheckRule'](arg1);
 }
 
-export function ConfirmFiles(arg1, arg2, arg3) {
-  return window['go']['main']['App']['ConfirmFiles'](arg1, arg2, arg3);
+export function ConfirmFiles(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['ConfirmFiles'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function DefaultHandlerStatus() {

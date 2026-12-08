@@ -77,3 +77,38 @@ func TestMagnetSelectFiles(t *testing.T) {
 	}
 	sameFiles(t, src, dst, "data/one.bin")
 }
+
+// Choosing the folder and "everything" before a magnet's metadata arrives:
+// it moves without interrupting the fetch and downloads all files after.
+func TestMagnetChooseBeforeMetadata(t *testing.T) {
+	mi, src := makeTorrent(t)
+	seeder := quietClient(t)
+	if _, err := seeder.AddTorrent(mi, AddOptions{Dir: src}); err != nil {
+		t.Fatal(err)
+	}
+
+	leech := quietClient(t)
+	lt, err := leech.AddMagnet(&magnet.Magnet{InfoHash: mi.InfoHash}, AddOptions{Dir: t.TempDir(), SelectFiles: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lt.ConfirmFiles([]Priority{PriorityNormal}, true); err == nil {
+		t.Fatal("per-file choice accepted before metadata")
+	}
+	dst := t.TempDir()
+	if err := lt.Move(dst); err != nil {
+		t.Fatal(err)
+	}
+	if s := lt.Stats(); s.State != StateMetadata || lt.SaveDir() != dst {
+		t.Fatalf("after move: state %s, dir %s", s.State, lt.SaveDir())
+	}
+	if err := lt.ConfirmFiles(nil, true); err != nil {
+		t.Fatal(err)
+	}
+	lt.AddPeers([]netip.AddrPort{addrOf(seeder)})
+	s := waitState(t, lt, StateSeeding, 15*time.Second)
+	if s.NeedsFiles {
+		t.Fatal("asked for files after choosing everything")
+	}
+	sameFiles(t, src, dst, "data/one.bin", "data/two.bin")
+}

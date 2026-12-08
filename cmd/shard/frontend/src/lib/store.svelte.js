@@ -168,11 +168,20 @@ export const actions = {
         addQueue.push({ src });
         continue;
       }
-      // Magnets have no file list yet: they ask once their metadata arrives.
-      const name = await guard(
-        api.Add({ source: src, dir: '', files: null, start: !app.startPaused, selectFiles: app.askFiles }),
+      if (app.askFiles) {
+        // A magnet has no file list yet. It starts fetching it (and nothing
+        // else) right away while the dialog asks for the folder, then the files.
+        const r = await guard(api.Add({ source: src, dir: '', files: null, start: true, selectFiles: true }));
+        if (r) {
+          askedFiles.add(r.id);
+          addQueue.push({ id: r.id, fresh: true });
+        }
+        continue;
+      }
+      const r = await guard(
+        api.Add({ source: src, dir: '', files: null, start: !app.startPaused, selectFiles: false }),
       );
-      if (name) toast('info', 'Added: ' + name);
+      if (r) toast('info', 'Added: ' + r.name);
     }
   },
   setCategory: (ids, name) => guard(api.SetCategory(ids, name)),

@@ -4,13 +4,13 @@ import {main} from '../models';
 
 export function Adapters():Promise<Array<main.Adapter>>;
 
-export function Add(arg1:main.AddRequest):Promise<string>;
+export function Add(arg1:main.AddRequest):Promise<main.AddResult>;
 
 export function AddFeedItem(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function CheckRule(arg1:main.FeedRule):Promise<Array<string>>;
 
-export function ConfirmFiles(arg1:string,arg2:Array<number>,arg3:boolean):Promise<void>;
+export function ConfirmFiles(arg1:string,arg2:Array<number>,arg3:boolean,arg4:string,arg5:string):Promise<void>;
 
 export function DefaultHandlerStatus():Promise<main.HandlerStatus>;
 

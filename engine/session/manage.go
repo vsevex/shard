@@ -58,6 +58,15 @@ func (t *Torrent) Move(dir string) error {
 		t.opMu.Unlock()
 		return nil
 	}
+	if t.info == nil {
+		// No metadata yet, so no files: just point the torrent elsewhere
+		// without interrupting its metadata fetch.
+		t.dir = dir
+		t.mu.Unlock()
+		t.opMu.Unlock()
+		t.saveResume()
+		return nil
+	}
 	wasRunning := t.active && t.state != StateError
 	t.mu.Unlock()
 	if wasRunning {

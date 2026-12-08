@@ -308,13 +308,21 @@ func (a *App) addOptions() session.AddOptions {
 func (a *App) addSource(src string) (string, error) { return a.addWith(src, a.addOptions()) }
 
 func (a *App) addWith(src string, opts session.AddOptions) (string, error) {
+	t, err := a.addTorrent(src, opts)
+	if err != nil {
+		return "", err
+	}
+	return t.Name(), nil
+}
+
+func (a *App) addTorrent(src string, opts session.AddOptions) (*session.Torrent, error) {
 	src = strings.TrimSpace(src)
 	var t *session.Torrent
 	var err error
 	if isMagnet(src) {
 		var m *magnet.Magnet
 		if m, err = magnet.Parse(src); err != nil {
-			return "", err
+			return nil, err
 		}
 		t, err = a.client.AddMagnet(m, opts)
 	} else {
@@ -328,18 +336,18 @@ func (a *App) addWith(src string, opts session.AddOptions) (string, error) {
 			mi, err = metainfo.Load(src)
 		}
 		if err != nil {
-			return "", fmt.Errorf("%s: %w", filepath.Base(src), err)
+			return nil, fmt.Errorf("%s: %w", filepath.Base(src), err)
 		}
 		t, err = a.client.AddTorrent(mi, opts)
 	}
 	if errors.Is(err, session.ErrDuplicate) {
-		return "", errDuplicate
+		return nil, errDuplicate
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	go a.emitTick()
-	return t.Name(), nil
+	return t, nil
 }
 
 func (a *App) addAndReport(src string) {

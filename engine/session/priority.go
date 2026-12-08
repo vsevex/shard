@@ -135,11 +135,27 @@ func (t *Torrent) setVisiblePrioritiesLocked(prios []Priority) error {
 // ConfirmFiles answers a magnet's file selection (see AddOptions.SelectFiles):
 // it sets every file's priority, by index in Files, and starts the torrent
 // unless start is false.
+//
+// Before the metadata has arrived, prios must be nil: the choice is then
+// "everything", and the torrent downloads (or, without start, stays paused)
+// as soon as its file list arrives.
 func (t *Torrent) ConfirmFiles(prios []Priority, start bool) error {
 	t.mu.Lock()
 	if t.info == nil {
+		if prios != nil {
+			t.mu.Unlock()
+			return errors.New("file list not known yet: metadata has not arrived")
+		}
+		t.selectFiles = false
+		t.paused = !start
+		idle := !t.active
 		t.mu.Unlock()
-		return errors.New("file list not known yet: metadata has not arrived")
+		if start && idle {
+			t.Start() // saves resume data
+		} else {
+			t.saveResume()
+		}
+		return nil
 	}
 	if err := t.setVisiblePrioritiesLocked(prios); err != nil {
 		t.mu.Unlock()
