@@ -1,0 +1,10 @@
+node_modules/
+downloads/
+bin/
+.tastemaker/
+cmd/shard/build/
+cmd/shard/frontend/dist/
+cmd/shard/frontend/wailsjs/
+cmd/shard/frontend/package-lock.json
+package-lock.json
+*.go

@@ -1,0 +1,14 @@
+{
+  "name": "shard-tooling",
+  "private": true,
+  "description": "Formatting and lint for the repo; the app itself builds with Go and Wails.",
+  "scripts": {
+    "format": "prettier --write .",
+    "lint": "prettier --check . && markdownlint-cli2"
+  },
+  "devDependencies": {
+    "markdownlint-cli2": "^0.18.1",
+    "prettier": "^3.6.2",
+    "prettier-plugin-svelte": "^3.4.0"
+  }
+}
