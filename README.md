@@ -4,7 +4,9 @@ A BitTorrent client for Windows with its own engine written in Go and a small de
 
 - Magnets, DHT, PEX, local peer discovery, UPnP / NAT-PMP, MSE encryption
 - File selection before downloading, file priorities, rate limits, seed limits
-- Resume without rechecking, tray icon, run on startup, default magnet handler
+- Stream while downloading, RSS rules, watch folder, categories, speed schedule
+- VPN kill switch (bind to an adapter), IP blocklists, peer country flags
+- Resume without rechecking, tray icon, run on startup, default magnet handler, command palette
 
 ## Build
 

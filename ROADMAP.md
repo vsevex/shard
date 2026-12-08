@@ -47,6 +47,20 @@ It is local-only: no web UI and no remote API.
 6. **Extra features**: stream while downloading, piece map, speed graphs, bind to a network adapter (VPN kill switch),
    watch folder, default handler for magnet links and `.torrent` files (✅ Settings → Window), speed schedule, categories and actions after completion,
    command palette, RSS auto-download, IP blocklist and GeoIP flags. Stretch goals: uTP, BitTorrent v2.
+   ✅ 2026-12-08 (stretch goals not done):
+   - **Choose files first**: an add dialog with a folder tree (tri-state checkboxes), free space and a category picker.
+     A magnet waits as "Choose files" until its metadata arrives.
+   - **Streaming**: Play serves a file from a local HTTP server with range requests. It writes an `.m3u` for the default player.
+     The next 16 MiB after each read position become urgent, fetched in order.
+   - **Kill switch**: binding to an adapter pins the listener, DHT, peer dials and trackers to its address.
+     LSD and port mapping turn off. If the adapter loses its address, traffic stops instead of leaking.
+   - **Schedule and automation**: alternative speed limits run on a weekly schedule (overnight windows allowed) or by hand.
+     Also a watch folder, categories with their own folders, and Move to. When a download finishes, shard can move it
+     and run a command (`%N %F %D %I %C`).
+   - **Command palette and RSS**: Ctrl+K opens the palette. RSS 2.0 and Atom feeds work with regex include/exclude rules;
+     items already in a feed when a rule is made are not downloaded.
+   - **Privacy**: IP blocklists (P2P, DAT, CIDR, gzip, by file or URL) apply to incoming and outgoing peers.
+     Optional peer flags use the DB-IP country lite database (CC BY 4.0), downloaded monthly.
 
 ## Layout
 
