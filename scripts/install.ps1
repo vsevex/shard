@@ -9,9 +9,14 @@ $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot '..\cmd\shard\build\bin\shard.exe' | Resolve-Path
 $dst = Join-Path $Dir 'shard.exe'
 
-$running = Get-Process shard -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dst }
-if ($running) {
-    throw "shard is running from $dst. Quit it from the tray icon, then run this again."
+# After Quit, shard can take a few seconds to close its connections and
+# remove its port mapping, so give it time before calling it still running.
+$deadline = (Get-Date).AddSeconds(20)
+while ($running = Get-Process shard -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dst }) {
+    if ((Get-Date) -gt $deadline) {
+        throw "shard is running from $dst. Quit it from the tray icon, then run this again."
+    }
+    Start-Sleep -Milliseconds 500
 }
 
 New-Item -ItemType Directory -Force $Dir | Out-Null
