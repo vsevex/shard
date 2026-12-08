@@ -31,7 +31,7 @@ func (s State) String() string {
 
 const (
 	maxKnownPeers = 2000
-	maxHalfOpen   = 16
+	maxHalfOpen   = 48 // connection attempts in flight per torrent
 	snubTimeout   = 45 * time.Second
 	maxBlockReq   = 128 << 10
 	saveInterval  = 60 // seconds between periodic resume saves

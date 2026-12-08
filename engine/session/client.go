@@ -116,7 +116,7 @@ type Client struct {
 
 func NewClient(cfg Config) (*Client, error) {
 	if cfg.MaxPeersPerTorrent <= 0 {
-		cfg.MaxPeersPerTorrent = 60
+		cfg.MaxPeersPerTorrent = 100
 	}
 	if cfg.MaxUploadSlots <= 0 {
 		cfg.MaxUploadSlots = 4

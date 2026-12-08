@@ -116,6 +116,7 @@ func (t *Torrent) dial(addr netip.AddrPort) {
 		if conn != nil {
 			conn.Close()
 		}
+		t.wakeConnector() // a slot is free: try the next address now
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})

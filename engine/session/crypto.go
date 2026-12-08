@@ -37,7 +37,16 @@ func (c *Client) Encryption() Encryption { return Encryption(c.encryption.Load()
 
 var errPlainRefused = errors.New("plaintext connection refused: encryption required")
 
-const handshakeTimeout = 20 * time.Second
+const (
+	// dialTimeout bounds the TCP connect. Most addresses in a big public
+	// swarm are dead or behind NAT, and every attempt holds one of the
+	// maxHalfOpen slots, so failing fast is what keeps new peers coming.
+	dialTimeout = 5 * time.Second
+	// mseTimeout bounds the encrypted handshake. A peer that doesn't speak
+	// MSE often just stays silent; with "prefer" we then retry in the clear.
+	mseTimeout       = 6 * time.Second
+	handshakeTimeout = 20 * time.Second
+)
 
 // dialHandshake connects to a peer and exchanges BitTorrent handshakes,
 // through MSE when the policy asks for it. The returned conn still has a
@@ -53,10 +62,14 @@ func (c *Client) dialHandshake(ctx context.Context, addr netip.AddrPort, ih [20]
 		if err != nil {
 			return nil, wire.Handshake{}, err
 		}
+		if mode == EncryptionPrefer {
+			_ = raw.SetDeadline(time.Now().Add(mseTimeout))
+		}
 		var ia bytes.Buffer
 		_ = wire.WriteHandshake(&ia, c.handshake(ih))
 		mc, err := mse.Initiate(raw, ih, provide, ia.Bytes())
 		if err == nil {
+			_ = raw.SetDeadline(time.Now().Add(handshakeTimeout))
 			hs, err := wire.ReadHandshake(mc)
 			if err != nil {
 				raw.Close()
@@ -86,7 +99,7 @@ func (c *Client) dialHandshake(ctx context.Context, addr netip.AddrPort, ih [20]
 }
 
 func (c *Client) dialPeer(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
-	d := net.Dialer{Timeout: 10 * time.Second}
+	d := net.Dialer{Timeout: dialTimeout}
 	if c.cfg.BindAddr.IsValid() {
 		d.LocalAddr = &net.TCPAddr{IP: c.cfg.BindAddr.AsSlice()}
 	}
