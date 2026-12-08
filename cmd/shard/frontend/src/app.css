@@ -174,9 +174,11 @@ textarea.input {
   resize: vertical;
 }
 
+/* Checkbox + label. The box lines up with the first line of text, so it
+   stays put when the label wraps or carries a second line. */
 .check {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--s2);
   cursor: pointer;
   line-height: 1.2;
@@ -185,7 +187,7 @@ textarea.input {
   flex: none;
   width: 15px;
   height: 15px;
-  margin: 0;
+  margin: calc((1.2em - 15px) / 2) 0 0;
   accent-color: var(--down);
 }
 
