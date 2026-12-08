@@ -1,0 +1,10 @@
+bin/
+*.torrent
+downloads/
+node_modules/
+cmd/shard/build/bin/
+cmd/shard/frontend/dist/*
+!cmd/shard/frontend/dist/.gitkeep
+.claude/
+.tastemaker/
+cmd/shard/frontend/package.json.md5

@@ -1,0 +1,279 @@
+/* shard: quiet instrument panel. Tokens from .tastemaker/style-lock.md. */
+:root {
+  --bg: #0e0f11;
+  --surface: #16171a;
+  --raised: #1d1e22;
+  --raised-2: #24252a;
+  --border: #2a2b30;
+  --text: #e7e6e2;
+  --muted: #8d8f96;
+  --faint: #5c5e64; /* decorative only: never the sole carrier of meaning */
+  --down: #5fcfb1;
+  --down-dim: rgb(95 207 177 / 0.14);
+  --on-down: #0b1a16;
+  --up: #e6a457;
+  --up-dim: rgb(230 164 87 / 0.14);
+  --danger: #e5646a;
+  --danger-dim: rgb(229 100 106 / 0.14);
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --r: 6px;
+  --r-lg: 10px;
+
+  --sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.48);
+  --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.5);
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  color: var(--muted);
+}
+.down {
+  color: var(--down);
+}
+.up {
+  color: var(--up);
+}
+.danger {
+  color: var(--danger);
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---- controls ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--raised);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease);
+}
+.btn:hover {
+  background: var(--raised-2);
+}
+.btn.primary {
+  background: var(--down);
+  border-color: var(--down);
+  color: var(--on-down);
+  font-weight: 600;
+}
+.btn.primary:hover {
+  background: #79dbc1;
+}
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #1d0b0c;
+  font-weight: 600;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn.ghost:hover {
+  background: var(--raised);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.icon-btn:hover {
+  background: var(--raised-2);
+  color: var(--text);
+}
+.icon-btn.danger:hover {
+  color: var(--danger);
+}
+
+.input {
+  height: 30px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--bg);
+  outline: none;
+  user-select: text;
+  transition: border-color 120ms var(--ease);
+}
+.input:focus {
+  border-color: var(--down);
+}
+textarea.input {
+  height: auto;
+  padding: var(--s2) var(--s3);
+  resize: vertical;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+  line-height: 1.2;
+}
+.check input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--down);
+}
+
+:focus-visible {
+  outline: 2px solid var(--down);
+  outline-offset: 1px;
+}
+.input:focus-visible {
+  outline: none;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--raised);
+  font: 500 11px/16px var(--mono);
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---- dialogs ---- */
+dialog {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-modal);
+}
+dialog::backdrop {
+  background: rgb(5 6 7 / 0.6);
+}
+dialog[open] {
+  animation: dialog-in 160ms var(--ease);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.dialog-body {
+  padding: var(--s6);
+  display: grid;
+  gap: var(--s4);
+}
+.dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  padding: var(--s4) var(--s6);
+  border-top: 1px solid var(--border);
+}
+
+/* ---- scrollbars ---- */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--raised-2);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #33343a;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

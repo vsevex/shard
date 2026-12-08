@@ -1,0 +1,234 @@
+<script>
+  // Choose files (and the save folder) before a torrent downloads. Works off
+  // the head of addQueue: { src } for a .torrent file, { id } for a magnet
+  // whose file list has just arrived.
+  import { FolderOpen } from '@lucide/svelte';
+  import Modal from './Modal.svelte';
+  import FileTree from './FileTree.svelte';
+  import { addQueue, api, toast, app } from '../lib/store.svelte.js';
+  import { bytes } from '../lib/format.js';
+
+  let item = $derived(addQueue[0]);
+  let p = $state(null); // { name, size, files, dir, comment, confirm }
+  let checked = $state([]);
+  let dir = $state('');
+  let start = $state(true);
+  let filter = $state('');
+  let free = $state(-1);
+  let busy = $state(false);
+
+  // Load whatever is at the head of the queue.
+  $effect(() => {
+    const it = item;
+    p = null;
+    filter = '';
+    if (it) load(it);
+  });
+
+  async function load(it) {
+    try {
+      if (it.src) {
+        const pv = await api.Inspect(it.src);
+        if (pv.exists) {
+          toast('info', `${pv.name}: already in the list`);
+          return next();
+        }
+        show(it, { ...pv, confirm: false });
+      } else {
+        const d = await api.Details(it.id, 0);
+        show(it, {
+          name: d.row.name,
+          size: d.row.total,
+          files: d.files,
+          dir: d.row.saveDir,
+          start: !app.startPaused,
+          confirm: true,
+        });
+      }
+    } catch (e) {
+      toast('error', String(e?.message ?? e));
+      next();
+    }
+  }
+
+  function show(it, pv) {
+    if (it !== addQueue[0]) return; // queue moved on meanwhile
+    checked = pv.files.map((f) => f.priority !== 0);
+    dir = pv.dir;
+    start = pv.start;
+    p = pv;
+  }
+
+  function next() {
+    addQueue.shift();
+  }
+
+  // Free space, refreshed when the folder changes.
+  $effect(() => {
+    const d = dir;
+    free = -1;
+    if (d) api.FreeSpace(d).then((n) => d === dir && (free = n));
+  });
+
+  let selectedSize = $derived(p ? p.files.reduce((n, f, i) => n + (checked[i] ? f.size : 0), 0) : 0);
+  let selectedCount = $derived(checked.filter(Boolean).length);
+  let tooBig = $derived(free >= 0 && selectedSize > free);
+
+  async function browse() {
+    const d = await api.PickDirectory(dir).catch(() => '');
+    if (d) dir = d;
+  }
+
+  async function submit() {
+    if (!p || !selectedCount || busy) return;
+    busy = true;
+    const all = selectedCount === p.files.length;
+    const files = p.files.map((f, i) => (checked[i] ? (f.priority === 2 ? 2 : 1) : 0));
+    try {
+      if (p.confirm) {
+        await api.ConfirmFiles(item.id, files, start);
+      } else {
+        const name = await api.Add({ source: item.src, dir, files: all ? null : files, start, selectFiles: false });
+        toast('info', 'Added: ' + name);
+      }
+      next();
+    } catch (e) {
+      toast('error', String(e?.message ?? e));
+    } finally {
+      busy = false;
+    }
+  }
+
+  const setAll = (v) => (checked = checked.map(() => v));
+</script>
+
+{#if item && p}
+  {#key item}
+    <Modal onclose={next} label="Add torrent" width={640}>
+      <form
+        class="add"
+        onsubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <header class="head">
+          <h2 class="dialog-title" title={p.name}>{p.name}</h2>
+          <p class="sub muted">
+            {bytes(p.size)} · {p.files.length} file{p.files.length === 1 ? '' : 's'}
+            {#if addQueue.length > 1}<span class="queue">· {addQueue.length - 1} more waiting</span>{/if}
+          </p>
+          {#if p.confirm}<p class="sub muted">The file list has arrived. Choose what to download.</p>{/if}
+        </header>
+
+        {#if !p.confirm}
+          <label class="field">
+            <span>Save to</span>
+            <div class="row">
+              <input class="input mono grow" bind:value={dir} spellcheck="false" />
+              <button type="button" class="btn" onclick={browse}><FolderOpen size={14} />Browse</button>
+            </div>
+          </label>
+        {/if}
+
+        <div class="files">
+          <div class="bar">
+            <button type="button" class="btn ghost small" onclick={() => setAll(true)}>Select all</button>
+            <button type="button" class="btn ghost small" onclick={() => setAll(false)}>Select none</button>
+            {#if p.files.length > 12}
+              <input
+                class="input small grow"
+                placeholder="Filter files"
+                aria-label="Filter files"
+                bind:value={filter}
+                spellcheck="false"
+              />
+            {/if}
+          </div>
+          <FileTree files={p.files} bind:checked {filter} />
+        </div>
+
+        <p class="summary mono" class:warn={tooBig}>
+          {bytes(selectedSize)} of {bytes(p.size)} selected ({selectedCount}/{p.files.length})
+          {#if free >= 0}· {bytes(free)} free{#if tooBig}: not enough space{/if}{/if}
+        </p>
+        <button type="submit" hidden aria-label="Add"></button>
+      </form>
+      <div class="dialog-actions">
+        <label class="check"><input type="checkbox" bind:checked={start} /><span>Start downloading</span></label>
+        <span class="grow"></span>
+        <button class="btn" onclick={next}>{p.confirm ? 'Later' : 'Cancel'}</button>
+        <button class="btn primary" disabled={!selectedCount || busy} onclick={submit}
+          >{p.confirm ? 'Download' : 'Add'}</button
+        >
+      </div>
+    </Modal>
+  {/key}
+{/if}
+
+<style>
+  .add {
+    display: grid;
+    gap: var(--s4);
+    padding: var(--s6) var(--s6) var(--s3);
+  }
+  .head {
+    display: grid;
+    gap: var(--s1);
+    min-width: 0;
+  }
+  .dialog-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sub {
+    margin: 0;
+    font-size: 12px;
+  }
+  .field {
+    display: grid;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .row {
+    display: flex;
+    gap: var(--s2);
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .files {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(46vh, 420px);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    padding: var(--s1) var(--s2);
+    border-bottom: 1px solid var(--border);
+  }
+  .small {
+    height: 26px;
+    font-size: 12px;
+  }
+  .summary {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .summary.warn {
+    color: var(--danger);
+  }
+  .dialog-actions {
+    align-items: center;
+  }
+</style>
