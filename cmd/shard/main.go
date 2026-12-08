@@ -21,7 +21,7 @@ import (
 )
 
 // appVersion is shown to trackers and in the User-Agent of downloads.
-const appVersion = "0.6"
+const appVersion = "0.6.1"
 
 //go:embed all:frontend/dist
 var assets embed.FS
