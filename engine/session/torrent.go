@@ -54,6 +54,7 @@ type Stats struct {
 	// NeedsFiles is set on a magnet added with SelectFiles once its metadata
 	// has arrived: it waits for ConfirmFiles.
 	NeedsFiles  bool
+	Category    string
 	TotalLength int64 // 0 until metadata is known
 	// WantedLength is the size of the files not skipped; WantedCompleted is
 	// how much of them is verified. They equal TotalLength and
@@ -125,9 +126,12 @@ type Torrent struct {
 	haveValid   bool // have reflects what is on disk
 	stamps      []fileStamp
 	have        *bitfield.Bitfield
-	filePrio    []Priority // per info.Files entry; nil = all normal; persisted
-	piecePrio   []int8     // derived from filePrio; nil = every piece wanted
-	selectFiles bool       // magnet waiting for the user to choose files; persisted
+	filePrio    []Priority                   // per info.Files entry; nil = all normal; persisted
+	piecePrio   []int8                       // derived from filePrio; nil = every piece wanted
+	selectFiles bool                         // magnet waiting for the user to choose files; persisted
+	category    string                       // persisted
+	streams     map[*FileReader]streamWindow // open readers and the pieces they need next
+	pieceSig    chan struct{}                // closed and replaced whenever a piece is verified
 	picker      *picker.Picker
 	bufs        map[int][]byte // pieces being assembled
 	peers       map[netip.AddrPort]*peer
@@ -159,6 +163,8 @@ func newTorrent(c *Client, ih [20]byte, name string, mi *metainfo.MetaInfo, tier
 		dir:      dir,
 		done:     make(chan struct{}),
 		wake:     make(chan struct{}, 1),
+		pieceSig: make(chan struct{}),
+		streams:  map[*FileReader]streamWindow{},
 		name:     name,
 		tiers:    tiers,
 		state:    StatePaused,
@@ -380,6 +386,7 @@ func (t *Torrent) run(fullCheck bool) {
 				t.picker.SetHave(i)
 			}
 		}
+		t.signalPiecesLocked()
 		if t.completeLocked() {
 			t.state = StateSeeding
 			t.markCompleteLocked()
@@ -456,6 +463,7 @@ func (t *Torrent) Stats() Stats {
 		SaveDir:        t.dir,
 		HasMetadata:    t.info != nil,
 		NeedsFiles:     t.selectFiles && t.info != nil,
+		Category:       t.category,
 		BytesCompleted: t.bytesCompleted(),
 		PiecesHave:     t.have.Count(),
 		PiecesTotal:    t.have.Len(),

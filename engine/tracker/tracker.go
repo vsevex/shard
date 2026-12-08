@@ -5,8 +5,11 @@ package tracker
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -66,4 +69,30 @@ func Announce(ctx context.Context, rawURL string, req Request) (*Response, error
 	default:
 		return nil, fmt.Errorf("tracker: unsupported scheme %q", u.Scheme)
 	}
+}
+
+// localAddr, when set, is the only local address trackers are contacted from.
+var localAddr atomic.Pointer[netip.Addr]
+
+// SetLocalAddr makes HTTP and UDP announces go out from addr (an invalid
+// addr lifts the restriction).
+func SetLocalAddr(addr netip.Addr) {
+	if !addr.IsValid() {
+		localAddr.Store(nil)
+		return
+	}
+	localAddr.Store(&addr)
+}
+
+// dialContext dials from the configured local address, if any.
+func dialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	d := net.Dialer{Timeout: 15 * time.Second}
+	if a := localAddr.Load(); a != nil {
+		if strings.HasPrefix(network, "udp") {
+			d.LocalAddr = &net.UDPAddr{IP: a.AsSlice()}
+		} else {
+			d.LocalAddr = &net.TCPAddr{IP: a.AsSlice()}
+		}
+	}
+	return d.DialContext(ctx, network, address)
 }

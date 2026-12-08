@@ -28,7 +28,7 @@ const (
 // pexInterval is how often (in seconds) peer lists are exchanged.
 var pexInterval = 60
 
-const clientVersion = "shard 0.5"
+const clientVersion = "shard 0.6"
 
 // metadataFetch assembles the info dictionary for a magnet link.
 type metadataFetch struct {

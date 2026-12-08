@@ -40,6 +40,7 @@ type resumeData struct {
 	SeedTimeSeconds int64       `json:"seed_time_limit,omitempty"`
 	FilePriorities  []Priority  `json:"file_priorities,omitempty"` // per info file; absent = all normal
 	SelectFiles     bool        `json:"select_files,omitempty"`    // waiting for the user to pick files
+	Category        string      `json:"category,omitempty"`
 }
 
 func (t *Torrent) resumePath() string {
@@ -58,6 +59,7 @@ func (t *Torrent) applyResume(rd *resumeData) {
 	t.seedTime = time.Duration(rd.SeedTimeSeconds) * time.Second
 	t.stamps = rd.Files
 	t.selectFiles = rd.SelectFiles
+	t.category = rd.Category
 	if t.info != nil && len(rd.FilePriorities) == len(t.info.Files) {
 		t.filePrio = rd.FilePriorities
 		t.recomputePiecePrioLocked()
@@ -95,6 +97,7 @@ func (t *Torrent) saveResume() {
 		SeedTimeSeconds: int64(t.seedTime / time.Second),
 		FilePriorities:  t.filePrio,
 		SelectFiles:     t.selectFiles,
+		Category:        t.category,
 	}
 	if t.mi != nil {
 		rd.InfoBytes = t.mi.InfoBytes

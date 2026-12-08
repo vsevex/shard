@@ -16,7 +16,10 @@ import (
 	"shard/engine/compact"
 )
 
-var httpClient = &http.Client{Timeout: 30 * time.Second}
+var httpClient = &http.Client{
+	Timeout:   30 * time.Second,
+	Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: dialContext, TLSHandshakeTimeout: 15 * time.Second},
+}
 
 func announceHTTP(ctx context.Context, u *url.URL, req Request) (*Response, error) {
 	params := []string{

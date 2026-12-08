@@ -40,6 +40,11 @@ func (t *Torrent) filePriority(infoIndex int) Priority {
 // a piece gets the highest priority of the files it touches, so a piece
 // shared by a skipped and a wanted file is still fetched.
 func (t *Torrent) recomputePiecePrioLocked() {
+	t.computeFilePrioLocked()
+	t.overlayStreamsLocked()
+}
+
+func (t *Torrent) computeFilePrioLocked() {
 	t.piecePrio = nil
 	if t.info == nil || t.filePrio == nil {
 		return

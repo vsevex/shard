@@ -171,6 +171,7 @@ func (t *Torrent) finishPiece(index int, data []byte) {
 	}
 	t.picker.SetHave(index)
 	t.have.Set(index)
+	t.signalPiecesLocked()
 	for _, q := range t.peers {
 		if !q.has.Has(index) {
 			q.send(wire.NewHave(uint32(index)))

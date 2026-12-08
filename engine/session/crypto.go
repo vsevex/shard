@@ -49,7 +49,7 @@ func (c *Client) dialHandshake(ctx context.Context, addr netip.AddrPort, ih [20]
 		if mode == EncryptionRequire {
 			provide = mse.RC4
 		}
-		raw, err := dialPeer(ctx, addr)
+		raw, err := c.dialPeer(ctx, addr)
 		if err != nil {
 			return nil, wire.Handshake{}, err
 		}
@@ -70,7 +70,7 @@ func (c *Client) dialHandshake(ctx context.Context, addr netip.AddrPort, ih [20]
 		}
 		// Prefer: the peer may not speak MSE; try again in the clear.
 	}
-	raw, err := dialPeer(ctx, addr)
+	raw, err := c.dialPeer(ctx, addr)
 	if err != nil {
 		return nil, wire.Handshake{}, err
 	}
@@ -85,8 +85,11 @@ func (c *Client) dialHandshake(ctx context.Context, addr netip.AddrPort, ih [20]
 	return raw, hs, nil
 }
 
-func dialPeer(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+func (c *Client) dialPeer(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
 	d := net.Dialer{Timeout: 10 * time.Second}
+	if c.cfg.BindAddr.IsValid() {
+		d.LocalAddr = &net.TCPAddr{IP: c.cfg.BindAddr.AsSlice()}
+	}
 	conn, err := d.DialContext(ctx, "tcp", addr.String())
 	if err != nil {
 		return nil, err

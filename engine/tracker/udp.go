@@ -25,8 +25,7 @@ const (
 var udpTimeout = 4 * time.Second
 
 func announceUDP(ctx context.Context, u *url.URL, req Request) (*Response, error) {
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "udp", u.Host)
+	conn, err := dialContext(ctx, "udp", u.Host)
 	if err != nil {
 		return nil, err
 	}

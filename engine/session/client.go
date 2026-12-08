@@ -22,11 +22,13 @@ import (
 
 	"shard/engine/bitfield"
 	"shard/engine/dht"
+	"shard/engine/ipfilter"
 	"shard/engine/lsd"
 	"shard/engine/magnet"
 	"shard/engine/metainfo"
 	"shard/engine/portmap"
 	"shard/engine/ratelimit"
+	"shard/engine/tracker"
 	"shard/engine/wire"
 )
 
@@ -63,7 +65,11 @@ type Config struct {
 	PortMapping bool
 	// Encryption is the MSE/PE policy; change it with SetEncryption.
 	Encryption Encryption
-	Logger     *slog.Logger
+	// BindAddr, if set, is the only local address used: the listener, the
+	// DHT, peers and trackers all go through it, so traffic stops rather
+	// than leaving another way when that adapter (say, a VPN) goes down.
+	BindAddr netip.Addr
+	Logger   *slog.Logger
 }
 
 // AddOptions control a newly added torrent.
@@ -73,6 +79,7 @@ type AddOptions struct {
 	// Per-torrent seed limits: 0 uses the client default, a negative value means unlimited.
 	SeedRatioLimit float64
 	SeedTimeLimit  time.Duration
+	Category       string
 	// Files sets file priorities up front, by index in Files (padding files
 	// left out). nil downloads everything; ignored for a magnet.
 	Files []Priority
@@ -98,6 +105,8 @@ type Client struct {
 	lsd                *lsd.Service
 	portmap            *portmap.Mapper
 	encryption         atomic.Int32
+	ipFilter           atomic.Pointer[ipfilter.Filter]
+	blocked            atomic.Int64
 	quit               chan struct{}
 
 	mu       sync.Mutex
@@ -115,6 +124,15 @@ func NewClient(cfg Config) (*Client, error) {
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = ":0"
 	}
+	if cfg.BindAddr.IsValid() {
+		_, port, err := net.SplitHostPort(cfg.ListenAddr)
+		if err != nil {
+			return nil, err
+		}
+		cfg.ListenAddr = net.JoinHostPort(cfg.BindAddr.String(), port)
+		cfg.LSD, cfg.PortMapping = false, false // neither makes sense through a tunnel
+	}
+	tracker.SetLocalAddr(cfg.BindAddr)
 	log := cfg.Logger
 	if log == nil {
 		log = slog.Default()
@@ -168,10 +186,10 @@ func NewClient(cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// newPeerID returns an Azureus-style peer ID: -SH0050- plus 12 random bytes.
+// newPeerID returns an Azureus-style peer ID: -SH0060- plus 12 random bytes.
 func newPeerID() [20]byte {
 	var id [20]byte
-	copy(id[:], "-SH0050-")
+	copy(id[:], "-SH0060-")
 	crand.Read(id[8:])
 	return id
 }
@@ -253,6 +271,7 @@ func (c *Client) add(ih [20]byte, name string, mi *metainfo.MetaInfo, tiers [][]
 		}
 	}
 	t.selectFiles = mi == nil && opts.SelectFiles
+	t.category = opts.Category
 	c.torrents[ih] = t
 	if !opts.Paused {
 		t.mu.Lock()
@@ -475,6 +494,10 @@ func (c *Client) acceptLoop() {
 
 func (c *Client) handleIncoming(raw net.Conn) {
 	_ = raw.SetDeadline(time.Now().Add(20 * time.Second))
+	if c.isBlocked(addrPortOf(raw.RemoteAddr()).Addr()) {
+		raw.Close()
+		return
+	}
 	conn, hs, err := c.acceptHandshake(raw)
 	if err != nil {
 		raw.Close()
@@ -503,3 +526,6 @@ func addrPortOf(a net.Addr) netip.AddrPort {
 	ap, _ := netip.ParseAddrPort(a.String())
 	return ap
 }
+
+// Logger is the client's logger.
+func (c *Client) Logger() *slog.Logger { return c.log }

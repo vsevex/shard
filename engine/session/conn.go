@@ -22,6 +22,9 @@ func (t *Torrent) addPeersLocked(addrs []netip.AddrPort) {
 			continue
 		}
 		a = netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
+		if t.c.isBlocked(a.Addr()) {
+			continue
+		}
 		if _, ok := t.known[a]; ok {
 			continue
 		}

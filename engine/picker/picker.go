@@ -103,6 +103,10 @@ func (p *Picker) SetPriorities(prio []int8) {
 // Wanted reports whether piece i should be downloaded at all.
 func (p *Picker) Wanted(i int) bool { return p.prio == nil || p.prio[i] > 0 }
 
+// Urgent is the priority class of pieces a reader is waiting for (see
+// session streaming); within it pieces are fetched in order.
+const Urgent int8 = 3
+
 func (p *Picker) priority(i int) int8 {
 	if p.prio == nil {
 		return 1
@@ -226,7 +230,7 @@ func (p *Picker) choosePiece(has *bitfield.Bitfield) int {
 			best, bestAvail, bestPrio, ties = i, p.avail[i], pr, 1
 			continue
 		}
-		if p.Sequential {
+		if p.Sequential || pr >= Urgent {
 			continue // keep the lowest index within the class
 		}
 		switch a := p.avail[i]; {
