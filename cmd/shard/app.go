@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"shard/engine/geoip"
 	"shard/engine/magnet"
 	"shard/engine/metainfo"
 	"shard/engine/session"
@@ -36,6 +39,14 @@ type App struct {
 	args     []string // sources from the command line, added at startup
 
 	startupErr error // shown once the window is up
+
+	bindAdapter string     // Settings.BindAdapter at start
+	bindAddr    netip.Addr // the address everything goes out from; invalid = any
+
+	geo      atomic.Pointer[geoip.DB]
+	blockN   atomic.Int64 // ranges in the loaded blocklist
+	feeds    *feedState
+	streamAt string // base URL of the local streaming server
 }
 
 func newApp(c *session.Client, s Settings, args []string) *App {
@@ -49,8 +60,29 @@ func (a *App) startup(ctx context.Context) {
 			a.finished[t.InfoHashHex()] = true
 		}
 	}
+	if err := a.startStreamServer(); err != nil {
+		a.client.Logger().Warn("streaming server", "err", err)
+	}
+	a.feeds = loadFeedState()
 	go a.tickLoop()
+	go a.speedLoop()
+	go a.watchLoop()
+	go a.feedLoop()
+	go a.loadBlocklist()
+	go a.loadGeoIP()
 	go runTray(a)
+}
+
+// speedLoop switches between the normal and alternative limits on schedule.
+func (a *App) speedLoop() {
+	tk := time.NewTicker(20 * time.Second)
+	defer tk.Stop()
+	for range tk.C {
+		if a.quitting.Load() {
+			return
+		}
+		a.applyLimits()
+	}
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -117,19 +149,25 @@ type Row struct {
 	Finished    bool    `json:"finished"`
 	HasMeta     bool    `json:"hasMeta"`
 	NeedsFiles  bool    `json:"needsFiles"` // magnet waiting for the file choice
+	Category    string  `json:"category"`
 }
 
 // Tick is pushed to the frontend once a second.
 type Tick struct {
-	Torrents  []Row   `json:"torrents"`
-	Down      float64 `json:"down"`
-	Up        float64 `json:"up"`
-	DHTNodes  int     `json:"dhtNodes"`
-	Port      uint16  `json:"port"`
-	History   Series  `json:"history"`
-	DownLimit int64   `json:"downLimit"` // bytes/s, 0 = none
-	UpLimit   int64   `json:"upLimit"`
-	NAT       *NAT    `json:"nat"` // nil when port forwarding is off
+	Torrents    []Row       `json:"torrents"`
+	Down        float64     `json:"down"`
+	Up          float64     `json:"up"`
+	DHTNodes    int         `json:"dhtNodes"`
+	Port        uint16      `json:"port"`
+	History     Series      `json:"history"`
+	DownLimit   int64       `json:"downLimit"` // bytes/s, 0 = none
+	UpLimit     int64       `json:"upLimit"`
+	NAT         *NAT        `json:"nat"`         // nil when port forwarding is off
+	AltSpeed    bool        `json:"altSpeed"`    // alternative limits in force
+	AltManual   bool        `json:"altManual"`   // switched on by hand
+	Bind        *BindStatus `json:"bind"`        // nil when not bound to an adapter
+	BlockRanges int64       `json:"blockRanges"` // 0 when no blocklist
+	Blocked     int64       `json:"blocked"`     // connections refused by it
 }
 
 // NAT is the router port-forwarding state.
@@ -153,7 +191,7 @@ func rowOf(s session.Stats) Row {
 		Size: s.WantedLength, Done: s.WantedCompleted, Total: s.TotalLength, Down: s.DownloadRate, Up: s.UploadRate, ETA: -1,
 		Peers: s.Peers, KnownPeers: s.KnownPeers, Downloaded: s.Downloaded, Uploaded: s.Uploaded,
 		Ratio: s.Ratio, AddedAt: unixMs(s.AddedAt), CompletedAt: unixMs(s.CompletedAt),
-		SaveDir: s.SaveDir, Finished: s.Finished, HasMeta: s.HasMetadata, NeedsFiles: s.NeedsFiles,
+		SaveDir: s.SaveDir, Finished: s.Finished, HasMeta: s.HasMetadata, NeedsFiles: s.NeedsFiles, Category: s.Category,
 	}
 	if s.Err != nil {
 		r.Err = s.Err.Error()
@@ -185,7 +223,7 @@ func (a *App) tickLoop() {
 func (a *App) snapshot() Tick {
 	ts := a.client.Torrents()
 	tick := Tick{Torrents: make([]Row, 0, len(ts)), Port: a.client.Port()}
-	var done []string
+	var done []*session.Torrent
 	a.mu.Lock()
 	seen := map[string]bool{}
 	for _, t := range ts {
@@ -202,7 +240,7 @@ func (a *App) snapshot() Tick {
 		h.push(r.Down, r.Up)
 		if r.CompletedAt != 0 && !a.finished[r.ID] {
 			a.finished[r.ID] = true
-			done = append(done, r.Name)
+			done = append(done, t)
 		}
 	}
 	for id := range a.hist {
@@ -217,14 +255,22 @@ func (a *App) snapshot() Tick {
 		tick.DHTNodes = d.Size()
 	}
 	tick.DownLimit, tick.UpLimit = a.client.RateLimits()
+	a.mu.Lock()
+	tick.AltSpeed, tick.AltManual = a.settings.altSpeedActive(time.Now()), a.settings.AltSpeed
+	a.mu.Unlock()
+	tick.Bind = a.bindStatus()
+	if n := a.blockN.Load(); n > 0 {
+		tick.BlockRanges, tick.Blocked = n, a.client.Blocked()
+	}
 	if st, ok := a.client.PortMapStatus(); ok {
 		tick.NAT = &NAT{Method: st.Method, ExternalPort: st.ExternalPort, Err: st.Err}
 		if st.ExternalIP.IsValid() {
 			tick.NAT.ExternalIP = st.ExternalIP.String()
 		}
 	}
-	for _, name := range done {
-		a.notify("done", "Finished: "+name)
+	for _, t := range done {
+		a.notify("done", "Finished: "+t.Name())
+		go a.onFinished(t)
 	}
 	return tick
 }
@@ -273,7 +319,15 @@ func (a *App) addWith(src string, opts session.AddOptions) (string, error) {
 		t, err = a.client.AddMagnet(m, opts)
 	} else {
 		var mi *metainfo.MetaInfo
-		if mi, err = metainfo.Load(src); err != nil {
+		if isURL(src) {
+			var data []byte
+			if data, err = a.download(src, 16<<20); err == nil {
+				mi, err = metainfo.Parse(data)
+			}
+		} else {
+			mi, err = metainfo.Load(src)
+		}
+		if err != nil {
 			return "", fmt.Errorf("%s: %w", filepath.Base(src), err)
 		}
 		t, err = a.client.AddTorrent(mi, opts)
@@ -401,6 +455,7 @@ type PeerRow struct {
 	Downloaded int64   `json:"downloaded"`
 	Uploaded   int64   `json:"uploaded"`
 	Flags      string  `json:"flags"`
+	Country    string  `json:"country"` // ISO code, "" if unknown
 }
 
 type TrackerRow struct {
@@ -457,7 +512,7 @@ func (a *App) Details(id string, pieceCells int) (*Details, error) {
 	}
 	for _, p := range t.Peers() {
 		d.Peers = append(d.Peers, PeerRow{Addr: p.Addr, Client: p.Client, Progress: p.Progress, Down: p.DownRate,
-			Up: p.UpRate, Downloaded: p.Downloaded, Uploaded: p.Uploaded, Flags: p.Flags})
+			Up: p.UpRate, Downloaded: p.Downloaded, Uploaded: p.Uploaded, Flags: p.Flags, Country: a.country(p.Addr)})
 	}
 	for _, tr := range t.Trackers() {
 		d.Trackers = append(d.Trackers, TrackerRow{URL: tr.URL, Err: tr.Err, Peers: tr.Peers, Seeders: tr.Seeders,
@@ -516,9 +571,19 @@ func (a *App) SaveSettings(s Settings) (bool, error) {
 	a.settings = s
 	a.mu.Unlock()
 	a.client.SetSeedLimits(s.SeedRatio, time.Duration(s.SeedMinutes)*time.Minute)
-	a.client.SetRateLimits(kib(s.DownloadLimit), kib(s.UploadLimit))
 	a.client.SetEncryption(s.encryption())
-	return old.ListenPort != s.ListenPort || old.DHT != s.DHT || old.PortMapping != s.PortMapping || old.LSD != s.LSD, nil
+	a.applyLimits()
+	if old.Blocklist != s.Blocklist {
+		go a.loadBlocklist()
+	}
+	if old.PeerCountry != s.PeerCountry {
+		go a.loadGeoIP()
+	}
+	if !slices.Equal(old.Feeds, s.Feeds) || !slices.Equal(old.FeedRules, s.FeedRules) {
+		a.RefreshFeeds()
+	}
+	return old.ListenPort != s.ListenPort || old.DHT != s.DHT || old.PortMapping != s.PortMapping || old.LSD != s.LSD ||
+		old.BindAdapter != s.BindAdapter, nil
 }
 
 // DefaultHandlerStatus says whether magnet links and .torrent files open in shard.
@@ -564,4 +629,57 @@ func (a *App) Show() {
 func (a *App) Quit() {
 	a.quitting.Store(true)
 	runtime.Quit(a.ctx)
+}
+
+// country is the ISO code of a peer address ("ip:port"), or "".
+func (a *App) country(addr string) string {
+	db := a.geo.Load()
+	if db == nil {
+		return ""
+	}
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return ""
+	}
+	return db.Country(ap.Addr())
+}
+
+// SetCategory files torrents under a category, moving them into its folder
+// if it has one.
+func (a *App) SetCategory(ids []string, category string) {
+	a.mu.Lock()
+	dir := a.settings.categoryDir(category)
+	a.mu.Unlock()
+	for _, id := range ids {
+		t, err := a.torrent(id)
+		if err != nil {
+			continue
+		}
+		t.SetCategory(category)
+		if dir != "" {
+			go func() {
+				if err := t.Move(dir); err != nil {
+					a.notify("error", t.Name()+": couldn't move: "+err.Error())
+				}
+			}()
+		}
+	}
+	go a.emitTick()
+}
+
+// MoveTorrents moves torrents' files to dir.
+func (a *App) MoveTorrents(ids []string, dir string) {
+	for _, id := range ids {
+		t, err := a.torrent(id)
+		if err != nil {
+			continue
+		}
+		go func() {
+			if err := t.Move(dir); err != nil {
+				a.notify("error", t.Name()+": couldn't move: "+err.Error())
+			} else {
+				a.notify("info", "Moved "+t.Name())
+			}
+		}()
+	}
 }

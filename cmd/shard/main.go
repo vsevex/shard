@@ -20,6 +20,9 @@ import (
 	"shard/engine/session"
 )
 
+// appVersion is shown to trackers and in the User-Agent of downloads.
+const appVersion = "0.6"
+
 //go:embed all:frontend/dist
 var assets embed.FS
 
@@ -61,6 +64,7 @@ func run() error {
 		Encryption:     s.encryption(),
 		PortMapping:    s.PortMapping,
 		LSD:            s.LSD,
+		BindAddr:       resolveBind(s.BindAdapter),
 		Logger:         logger,
 	}
 	client, err := session.NewClient(cfg)
@@ -75,6 +79,7 @@ func run() error {
 
 	args, tray := splitFlags(os.Args[1:])
 	app := newApp(client, s, args)
+	app.bindAdapter, app.bindAddr = s.BindAdapter, cfg.BindAddr
 	app.startupErr = settingsErr
 	return wails.Run(&options.App{
 		Title:            "shard",

@@ -12,6 +12,8 @@
   let p = $state(null); // { name, size, files, dir, comment, confirm }
   let checked = $state([]);
   let dir = $state('');
+  let baseDir = '';
+  let category = $state('');
   let start = $state(true);
   let filter = $state('');
   let free = $state(-1);
@@ -54,9 +56,17 @@
   function show(it, pv) {
     if (it !== addQueue[0]) return; // queue moved on meanwhile
     checked = pv.files.map((f) => f.priority !== 0);
-    dir = pv.dir;
+    dir = baseDir = pv.dir;
+    category = '';
     start = pv.start;
     p = pv;
+  }
+
+  // A category with its own folder saves there.
+  function pickCategory(name) {
+    category = name;
+    const c = app.categories.find((c) => c.name === name);
+    dir = c?.dir || baseDir;
   }
 
   function next() {
@@ -88,7 +98,14 @@
       if (p.confirm) {
         await api.ConfirmFiles(item.id, files, start);
       } else {
-        const name = await api.Add({ source: item.src, dir, files: all ? null : files, start, selectFiles: false });
+        const name = await api.Add({
+          source: item.src,
+          dir,
+          files: all ? null : files,
+          start,
+          selectFiles: false,
+          category,
+        });
         toast('info', 'Added: ' + name);
       }
       next();
@@ -129,6 +146,17 @@
               <button type="button" class="btn" onclick={browse}><FolderOpen size={14} />Browse</button>
             </div>
           </label>
+          {#if app.categories.length}
+            <label class="field">
+              <span>Category</span>
+              <select class="input" value={category} onchange={(e) => pickCategory(e.currentTarget.value)}>
+                <option value="">None</option>
+                {#each app.categories as c}
+                  <option value={c.name}>{c.name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
         {/if}
 
         <div class="files">

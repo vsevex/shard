@@ -1,5 +1,6 @@
 <script>
-  import { X, FolderOpen, Copy } from '@lucide/svelte';
+  import { X, FolderOpen, Copy, Play } from '@lucide/svelte';
+  import Flag from './Flag.svelte';
   import { app, view, api, actions, toast } from '../lib/store.svelte.js';
   import { bytes, rate, ratio, date, duration, until, stateLabel, pct } from '../lib/format.js';
   import SpeedChart from './SpeedChart.svelte';
@@ -67,6 +68,7 @@
     return i < 0 ? ['', path] : [path.slice(0, i + 1), path.slice(i + 1)];
   }
 
+  const MEDIA = /\.(mp4|m4v|mkv|webm|avi|mov|wmv|mpe?g|ts|m2ts|flv|ogv|mp3|flac|m4a|aac|ogg|opus|wav)$/i;
   const FLAG_HELP =
     'D downloading · d choked by peer · U uploading · u peer choked by us · I incoming · E extensions · X encrypted · S snubbed';
 
@@ -140,7 +142,10 @@
             {/if}
             <table>
               <thead
-                ><tr><th class="l">File</th><th>Size</th><th class="pcol">Progress</th><th class="l">Priority</th></tr
+                ><tr
+                  ><th class="l">File</th><th>Size</th><th class="pcol">Progress</th><th class="l">Priority</th><th
+                    class="play-col"
+                  ></th></tr
                 ></thead
               >
               <tbody>
@@ -169,6 +174,20 @@
                         <option value={0}>Skip</option>
                       </select>
                     </td>
+                    <td class="play-col">
+                      {#if MEDIA.test(f.path)}
+                        <button
+                          class="icon-btn"
+                          title="Play while downloading (right-click to copy the stream address)"
+                          aria-label="Play {base}"
+                          onclick={() => actions.play(d.row.id, i)}
+                          oncontextmenu={(e) => {
+                            e.preventDefault();
+                            actions.copyStreamURL(d.row.id, i);
+                          }}><Play size={14} /></button
+                        >
+                      {/if}
+                    </td>
                   </tr>
                 {/each}
               </tbody>
@@ -185,14 +204,16 @@
             <table>
               <thead
                 ><tr
-                  ><th class="l">Address</th><th class="l">Client</th><th class="l" title={FLAG_HELP}>Flags</th><th
-                    >Has</th
-                  ><th>Down</th><th>Up</th><th>Received</th><th>Sent</th></tr
+                  ><th class="flag-col"></th><th class="l">Address</th><th class="l">Client</th><th
+                    class="l"
+                    title={FLAG_HELP}>Flags</th
+                  ><th>Has</th><th>Down</th><th>Up</th><th>Received</th><th>Sent</th></tr
                 ></thead
               >
               <tbody>
                 {#each d.peers as p (p.addr)}
                   <tr>
+                    <td class="flag-col"><Flag code={p.country} /></td>
                     <td class="l mono">{p.addr}</td>
                     <td class="l clip">{p.client || '–'}</td>
                     <td class="l mono muted" title={FLAG_HELP}>{p.flags}</td>
@@ -251,6 +272,8 @@
 
       <aside class="info">
         <dl>
+          {#if d.row.category}<dt>Category</dt>
+            <dd>{d.row.category}</dd>{/if}
           <dt>Size</dt>
           <dd class="mono">{d.row.hasMeta ? bytes(d.row.size) : '–'}</dd>
           <dt>Done</dt>
@@ -471,6 +494,18 @@
   .small {
     height: 26px;
     font-size: 12px;
+  }
+  .play-col {
+    width: 1%;
+    padding: 0 var(--s2);
+  }
+  .play-col .icon-btn {
+    width: 24px;
+    height: 24px;
+  }
+  .flag-col {
+    width: 1%;
+    padding-right: 0;
   }
   td.path {
     max-width: 0;

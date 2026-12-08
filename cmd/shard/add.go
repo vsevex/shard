@@ -68,7 +68,8 @@ type AddRequest struct {
 	Files  []int  `json:"files"` // priority per file (0 skip, 1 normal, 2 high); nil = all
 	Start  bool   `json:"start"`
 	// SelectFiles asks to choose a magnet's files once its metadata arrives.
-	SelectFiles bool `json:"selectFiles"`
+	SelectFiles bool   `json:"selectFiles"`
+	Category    string `json:"category"`
 }
 
 // Add adds a torrent as chosen in the add dialog and returns its name.
@@ -85,6 +86,7 @@ func (a *App) Add(req AddRequest) (string, error) {
 		}
 	}
 	opts.SelectFiles = req.SelectFiles
+	opts.Category = req.Category
 	return a.addWith(req.Source, opts)
 }
 

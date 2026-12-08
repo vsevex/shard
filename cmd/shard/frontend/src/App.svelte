@@ -12,6 +12,9 @@
   import MagnetDialog from './components/MagnetDialog.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import AddDialog from './components/AddDialog.svelte';
+  import RssDialog from './components/RssDialog.svelte';
+  import CommandPalette from './components/CommandPalette.svelte';
+  import { Gauge, ShieldCheck, ShieldAlert } from '@lucide/svelte';
   import Toasts from './components/Toasts.svelte';
   import DropOverlay from './components/DropOverlay.svelte';
   import Logo from './components/Logo.svelte';
@@ -75,8 +78,14 @@
   }
 
   function keydown(e) {
-    if (view.dialog || view.menu) return;
     const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && (e.key === 'k' || e.key === 'p') && !view.dialog) {
+      e.preventDefault();
+      view.menu = null;
+      view.palette = !view.palette;
+      return;
+    }
+    if (view.dialog || view.menu || view.palette) return;
     if (ctrl && e.key === 'o') {
       e.preventDefault();
       actions.openFiles();
@@ -243,11 +252,39 @@
           : '∞'}</span
       >
     {/if}
-    <span class:right={!app.downLimit && !app.upLimit} title={portTitle(app.nat)}
+    {#if app.bind}
+      <span
+        class:right={!app.downLimit && !app.upLimit}
+        class="bind"
+        class:warn={app.bind.state !== 'ok'}
+        title={app.bind.state === 'ok'
+          ? `All traffic goes through ${app.bind.adapter}`
+          : app.bind.state === 'down'
+            ? `${app.bind.adapter} has no connection: nothing is sent`
+            : `${app.bind.adapter} reconnected with a new address: restart shard`}
+        >{#if app.bind.state === 'ok'}<ShieldCheck size={12} />{:else}<ShieldAlert size={12} />{/if}{app.bind
+          .adapter}</span
+      >
+    {/if}
+    {#if app.blockRanges}<span title="Blocklist: ranges loaded · connections refused"
+        >blocked {app.blocked.toLocaleString()}</span
+      >{/if}
+    <span class:right={!app.downLimit && !app.upLimit && !app.bind} title={portTitle(app.nat)}
       >port {app.port || '–'}{#if app.nat?.method}
         · {app.nat.method}{/if}</span
     >
     <span title="Nodes in the DHT routing table" class:warn={app.loaded && app.dhtNodes === 0}>DHT {app.dhtNodes}</span>
+    <button
+      class="alt"
+      class:on={app.altSpeed}
+      aria-pressed={app.altManual}
+      title={app.altSpeed
+        ? app.altManual
+          ? 'Alternative speed limits are on (click to turn off)'
+          : 'Alternative speed limits are on by schedule'
+        : 'Turn on alternative speed limits'}
+      onclick={() => actions.toggleAltSpeed()}><Gauge size={13} /></button
+    >
   </footer>
 </div>
 
@@ -255,6 +292,8 @@
 {#if view.dialog === 'remove'}<RemoveDialog />{/if}
 {#if view.dialog === 'magnet'}<MagnetDialog />{/if}
 {#if view.dialog === 'settings'}<SettingsDialog />{/if}
+{#if view.dialog === 'rss'}<RssDialog />{/if}
+{#if view.palette}<CommandPalette />{/if}
 {#if addQueue.length && !view.dialog}<AddDialog />{/if}
 {#if view.dragging}<DropOverlay />{/if}
 <Toasts />
@@ -327,6 +366,31 @@
   }
   .right {
     margin-left: auto;
+  }
+  .bind {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+  }
+  .alt {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 20px;
+    margin-right: calc(-1 * var(--s2));
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .alt:hover {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .alt.on {
+    color: var(--up);
   }
   .warn {
     color: var(--up);

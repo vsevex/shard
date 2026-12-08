@@ -28,6 +28,60 @@ type Settings struct {
 	LSD           bool   `json:"lsd"`           // local peer discovery; takes effect on restart
 	RunOnStartup  bool   `json:"runOnStartup"`  // mirrors the registry Run entry; starts in the tray
 	AskFiles      bool   `json:"askFiles"`      // show the file choice before downloading
+
+	// Alternative speed limits, switched on by hand or by the schedule.
+	AltDownloadLimit int    `json:"altDownloadLimit"` // KiB/s, 0 = unlimited
+	AltUploadLimit   int    `json:"altUploadLimit"`
+	AltSpeed         bool   `json:"altSpeed"`     // switched on by hand
+	Schedule         bool   `json:"schedule"`     // use the alternative limits in a time window
+	ScheduleFrom     string `json:"scheduleFrom"` // "HH:MM"
+	ScheduleTo       string `json:"scheduleTo"`   // "HH:MM"; before From means overnight
+	ScheduleDays     []bool `json:"scheduleDays"` // Sunday first; empty = every day
+
+	BindAdapter string `json:"bindAdapter"` // network adapter to use exclusively (VPN kill switch); restart
+	Blocklist   string `json:"blocklist"`   // blocklist file or http(s) URL; "" = off
+	PeerCountry bool   `json:"peerCountry"` // look up peer countries (downloads the DB-IP database)
+
+	Categories []Category `json:"categories"`
+	WatchDir   string     `json:"watchDir"`   // .torrent files dropped here are added
+	MoveDoneTo string     `json:"moveDoneTo"` // move finished downloads here ("" = leave them)
+	OnDoneRun  string     `json:"onDoneRun"`  // command run when a download finishes
+
+	Feeds       []Feed     `json:"feeds"`
+	FeedRules   []FeedRule `json:"feedRules"`
+	FeedMinutes int        `json:"feedMinutes"` // how often feeds are checked
+}
+
+// Category groups torrents; a category with a folder saves there.
+type Category struct {
+	Name string `json:"name"`
+	Dir  string `json:"dir"`
+}
+
+// Feed is an RSS or Atom feed of torrents.
+type Feed struct {
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+}
+
+// FeedRule downloads new feed items whose title matches.
+type FeedRule struct {
+	Name     string `json:"name"`
+	Feed     string `json:"feed"`    // feed URL; "" = every feed
+	Include  string `json:"include"` // regular expression (case-insensitive)
+	Exclude  string `json:"exclude"`
+	Category string `json:"category"`
+	Enabled  bool   `json:"enabled"`
+}
+
+// categoryDir is the save folder of a category, or "".
+func (s Settings) categoryDir(name string) string {
+	for _, c := range s.Categories {
+		if c.Name == name {
+			return c.Dir
+		}
+	}
+	return ""
 }
 
 func (s Settings) encryption() session.Encryption {
@@ -48,7 +102,8 @@ func defaultSettings() Settings {
 		dir = filepath.Join(home, "Downloads")
 	}
 	return Settings{DownloadDir: dir, ListenPort: 6881, DHT: true, CloseToTray: true,
-		Encryption: "prefer", PortMapping: true, LSD: true, AskFiles: true}
+		Encryption: "prefer", PortMapping: true, LSD: true, AskFiles: true,
+		ScheduleFrom: "01:00", ScheduleTo: "07:00", FeedMinutes: 30}
 }
 
 // appDir is %APPDATA%\shard, or $SHARD_HOME (used for development runs).

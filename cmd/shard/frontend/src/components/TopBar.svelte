@@ -1,5 +1,5 @@
 <script>
-  import { Plus, Search, Settings, ArrowDown, ArrowUp, Link, FileUp } from '@lucide/svelte';
+  import { Plus, Search, Settings, ArrowDown, ArrowUp, Link, FileUp, Rss } from '@lucide/svelte';
   import Logo from './Logo.svelte';
   import SpeedChart from './SpeedChart.svelte';
   import { app, view, FILTERS, actions } from '../lib/store.svelte.js';
@@ -39,6 +39,16 @@
       {/if}
     {/each}
   </nav>
+
+  {#if app.categories.length}
+    <select class="input catsel" bind:value={view.category} aria-label="Category">
+      <option value={null}>All categories</option>
+      <option value="">Uncategorized</option>
+      {#each app.categories as c}
+        <option value={c.name}>{c.name}</option>
+      {/each}
+    </select>
+  {/if}
 
   <label class="search">
     <Search size={14} />
@@ -89,6 +99,7 @@
         <button role="menuitem" onclick={() => (view.dialog = 'magnet')}
           ><Link size={14} /> Magnet link… <kbd>Ctrl V</kbd></button
         >
+        <button role="menuitem" onclick={() => (view.dialog = 'rss')}><Rss size={14} /> RSS feeds…</button>
       </div>
     {/if}
   </div>
@@ -120,6 +131,11 @@
     letter-spacing: 0.01em;
   }
 
+  .catsel {
+    height: 28px;
+    padding: 0 var(--s2);
+    max-width: 160px;
+  }
   .filters {
     display: flex;
     gap: 2px;

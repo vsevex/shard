@@ -14,11 +14,19 @@ export const app = $state({
   nat: null, // { method, externalIP, externalPort, err } or null when off
   askFiles: true, // show the file choice before downloading (a setting)
   startPaused: false,
+  categories: [], // [{ name, dir }]
+  altSpeed: false, // alternative limits in force
+  altManual: false,
+  bind: null, // { adapter, ip, state } when bound to an adapter
+  blockRanges: 0,
+  blocked: 0,
   history: { down: [], up: [] },
 });
 
 export const view = $state({
   filter: 'all',
+  category: null, // null = any, '' = none, else a category name
+  palette: false,
   search: '',
   sort: { key: 'addedAt', dir: -1 },
   selected: [], // ids
@@ -37,6 +45,8 @@ export const view = $state({
 export function applySettings(s) {
   app.askFiles = s.askFiles;
   app.startPaused = s.startPaused;
+  app.categories = s.categories ?? [];
+  if (view.category && !app.categories.some((c) => c.name === view.category)) view.category = null;
 }
 
 export const addQueue = $state([]);
@@ -68,6 +78,11 @@ export function startEvents() {
     app.downLimit = t.downLimit;
     app.upLimit = t.upLimit;
     app.nat = t.nat;
+    app.altSpeed = t.altSpeed;
+    app.altManual = t.altManual;
+    app.bind = t.bind;
+    app.blockRanges = t.blockRanges;
+    app.blocked = t.blocked;
     for (const r of t.torrents) {
       if (r.needsFiles && !askedFiles.has(r.id)) {
         askedFiles.add(r.id);
@@ -101,7 +116,12 @@ export function visibleTorrents() {
   const q = view.search.trim().toLowerCase();
   const { key, dir } = view.sort;
   return app.torrents
-    .filter((t) => f.test(t) && (!q || t.name.toLowerCase().includes(q)))
+    .filter(
+      (t) =>
+        f.test(t) &&
+        (view.category === null || t.category === view.category) &&
+        (!q || t.name.toLowerCase().includes(q)),
+    )
     .sort((a, b) => {
       const x = a[key],
         y = b[key];
@@ -155,6 +175,21 @@ export const actions = {
       if (name) toast('info', 'Added: ' + name);
     }
   },
+  setCategory: (ids, name) => guard(api.SetCategory(ids, name)),
+  async moveTo(ids) {
+    const first = app.torrents.find((t) => t.id === ids[0]);
+    const dir = await guard(api.PickDirectory(first?.saveDir ?? ''));
+    if (dir) await guard(api.MoveTorrents(ids, dir));
+  },
+  play: (id, file) => guard(api.PlayFile(id, file)),
+  async copyStreamURL(id, file) {
+    const u = await guard(api.StreamURL(id, file));
+    if (u) {
+      await navigator.clipboard.writeText(u);
+      toast('info', 'Stream address copied');
+    }
+  },
+  toggleAltSpeed: () => guard(api.SetAltSpeed(!app.altManual)),
   chooseFiles(id) {
     if (!addQueue.some((q) => q.id === id)) addQueue.push({ id });
   },

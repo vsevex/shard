@@ -122,6 +122,7 @@
           <div class="name-cell">
             <div class="name-line">
               <span class="name" title={t.name}>{t.name}</span>
+              {#if t.category}<span class="cat">{t.category}</span>{/if}
               <span class="sub">
                 {#if t.state === 'error'}<span class="danger">{t.err}</span>
                 {:else if t.state === 'metadata'}fetching metadata · {t.peers} peers
@@ -292,6 +293,14 @@
     gap: var(--s2);
     min-width: 0;
     height: 18px;
+  }
+  .cat {
+    flex: none;
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--muted);
+    font-size: 11px;
   }
   .name {
     overflow: hidden;

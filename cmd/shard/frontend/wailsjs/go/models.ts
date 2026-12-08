@@ -1,11 +1,28 @@
 export namespace main {
 	
+	export class Adapter {
+	    name: string;
+	    ipv4: string;
+	    up: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Adapter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.ipv4 = source["ipv4"];
+	        this.up = source["up"];
+	    }
+	}
 	export class AddRequest {
 	    source: string;
 	    dir: string;
 	    files: number[];
 	    start: boolean;
 	    selectFiles: boolean;
+	    category: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AddRequest(source);
@@ -18,6 +35,21 @@ export namespace main {
 	        this.files = source["files"];
 	        this.start = source["start"];
 	        this.selectFiles = source["selectFiles"];
+	        this.category = source["category"];
+	    }
+	}
+	export class Category {
+	    name: string;
+	    dir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Category(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.dir = source["dir"];
 	    }
 	}
 	export class Series {
@@ -65,6 +97,7 @@ export namespace main {
 	    downloaded: number;
 	    uploaded: number;
 	    flags: string;
+	    country: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PeerRow(source);
@@ -80,6 +113,7 @@ export namespace main {
 	        this.downloaded = source["downloaded"];
 	        this.uploaded = source["uploaded"];
 	        this.flags = source["flags"];
+	        this.country = source["country"];
 	    }
 	}
 	export class FileRow {
@@ -151,6 +185,7 @@ export namespace main {
 	    finished: boolean;
 	    hasMeta: boolean;
 	    needsFiles: boolean;
+	    category: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Row(source);
@@ -180,6 +215,7 @@ export namespace main {
 	        this.finished = source["finished"];
 	        this.hasMeta = source["hasMeta"];
 	        this.needsFiles = source["needsFiles"];
+	        this.category = source["category"];
 	    }
 	}
 	export class Details {
@@ -204,6 +240,102 @@ export namespace main {
 	        this.trackers = this.convertValues(source["trackers"], TrackerRow);
 	        this.pieces = source["pieces"];
 	        this.history = this.convertValues(source["history"], Series);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Feed {
+	    url: string;
+	    enabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Feed(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.enabled = source["enabled"];
+	    }
+	}
+	export class FeedItem {
+	    guid: string;
+	    title: string;
+	    link: string;
+	    size: number;
+	    published: number;
+	    added: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FeedItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.guid = source["guid"];
+	        this.title = source["title"];
+	        this.link = source["link"];
+	        this.size = source["size"];
+	        this.published = source["published"];
+	        this.added = source["added"];
+	    }
+	}
+	export class FeedRule {
+	    name: string;
+	    feed: string;
+	    include: string;
+	    exclude: string;
+	    category: string;
+	    enabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FeedRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.feed = source["feed"];
+	        this.include = source["include"];
+	        this.exclude = source["exclude"];
+	        this.category = source["category"];
+	        this.enabled = source["enabled"];
+	    }
+	}
+	export class FeedView {
+	    url: string;
+	    title: string;
+	    err: string;
+	    checked: number;
+	    items: FeedItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new FeedView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.title = source["title"];
+	        this.err = source["err"];
+	        this.checked = source["checked"];
+	        this.items = this.convertValues(source["items"], FeedItem);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -306,6 +438,23 @@ export namespace main {
 	    lsd: boolean;
 	    runOnStartup: boolean;
 	    askFiles: boolean;
+	    altDownloadLimit: number;
+	    altUploadLimit: number;
+	    altSpeed: boolean;
+	    schedule: boolean;
+	    scheduleFrom: string;
+	    scheduleTo: string;
+	    scheduleDays: boolean[];
+	    bindAdapter: string;
+	    blocklist: string;
+	    peerCountry: boolean;
+	    categories: Category[];
+	    watchDir: string;
+	    moveDoneTo: string;
+	    onDoneRun: string;
+	    feeds: Feed[];
+	    feedRules: FeedRule[];
+	    feedMinutes: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -327,7 +476,42 @@ export namespace main {
 	        this.lsd = source["lsd"];
 	        this.runOnStartup = source["runOnStartup"];
 	        this.askFiles = source["askFiles"];
+	        this.altDownloadLimit = source["altDownloadLimit"];
+	        this.altUploadLimit = source["altUploadLimit"];
+	        this.altSpeed = source["altSpeed"];
+	        this.schedule = source["schedule"];
+	        this.scheduleFrom = source["scheduleFrom"];
+	        this.scheduleTo = source["scheduleTo"];
+	        this.scheduleDays = source["scheduleDays"];
+	        this.bindAdapter = source["bindAdapter"];
+	        this.blocklist = source["blocklist"];
+	        this.peerCountry = source["peerCountry"];
+	        this.categories = this.convertValues(source["categories"], Category);
+	        this.watchDir = source["watchDir"];
+	        this.moveDoneTo = source["moveDoneTo"];
+	        this.onDoneRun = source["onDoneRun"];
+	        this.feeds = this.convertValues(source["feeds"], Feed);
+	        this.feedRules = this.convertValues(source["feedRules"], FeedRule);
+	        this.feedMinutes = source["feedMinutes"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

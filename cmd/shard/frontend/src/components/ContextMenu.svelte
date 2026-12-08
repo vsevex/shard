@@ -1,5 +1,17 @@
 <script>
-  import { Pause, Play, RefreshCw, FolderOpen, Link, Trash2, FileX, ListChecks } from '@lucide/svelte';
+  import {
+    Pause,
+    Play,
+    RefreshCw,
+    FolderOpen,
+    Link,
+    Trash2,
+    FileX,
+    ListChecks,
+    FolderInput,
+    Tag,
+    Check,
+  } from '@lucide/svelte';
   import { app, view, actions } from '../lib/store.svelte.js';
 
   let menu = $state();
@@ -12,7 +24,7 @@
   // Keep the menu inside the window.
   let pos = $derived.by(() => {
     const W = 220,
-      H = 260;
+      H = 300 + (app.categories.length ? 30 * (app.categories.length + 2) : 0);
     return {
       x: Math.min(view.menu.x, window.innerWidth - W - 8),
       y: Math.min(view.menu.y, window.innerHeight - H - 8),
@@ -70,6 +82,17 @@
     <button role="menuitem" onclick={() => run(() => actions.copyMagnet(one.id))}
       ><Link size={14} />Copy magnet link</button
     >
+  {/if}
+  <button role="menuitem" onclick={() => run(() => actions.moveTo(ids))}><FolderInput size={14} />Move to…</button>
+  {#if app.categories.length}
+    <hr />
+    <div class="hdr label">Category</div>
+    {#each [{ name: '' }, ...app.categories] as c}
+      <button role="menuitem" onclick={() => run(() => actions.setCategory(ids, c.name))}
+        >{#if ts.every((t) => t.category === c.name)}<Check size={14} />{:else}<Tag size={14} />{/if}{c.name ||
+          'None'}</button
+      >
+    {/each}
   {/if}
   <hr />
   <button

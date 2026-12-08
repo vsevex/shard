@@ -1,7 +1,7 @@
 {
   "name": "shard-frontend",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
-    "@lucide/svelte": "^1.89.0"
+    "@lucide/svelte": "^1.89.0",
+    "country-flag-icons": "^1.6.20"
   }
 }
